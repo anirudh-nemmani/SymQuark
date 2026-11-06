@@ -4,9 +4,9 @@ import re
 import matplotlib.pyplot as plt
 import numpy as np
 
-c_CGS = 299792458e2
-G_CGS = 6.67430e-8
-MSUN_CGS = 1.988416e33
+c_CGS = 299792458e2        ## speed of light (cm/s), exact
+GC2_CGS = 7.4261602691e-29  ## G/c^2 (cm/g): G = 6.67430e-8 (CODATA 2022)
+MSUN_CGS = 1.9884098707e33  ## M_sun (g) = (GM)_sun / G, IAU 2015 nominal (GM)_sun
 
 SCALE = 3
 plt.rcParams.update({
@@ -66,7 +66,7 @@ def read_res_file(filename):
 
 def mass_inc(xc, rhos):
     """Mass of the incompressible star (M_sun) for xc and surface density (g/cm^3)."""
-    beta = np.sqrt(3 * c_CGS**6 / (32 * np.pi * G_CGS**3 * MSUN_CGS**2 * rhos))
+    beta = np.sqrt(3 / (32 * np.pi * GC2_CGS**3 * rhos)) / MSUN_CGS
     return beta * (1 - ((1 + xc) / (1 + 3 * xc))**2)**1.5
 
 def delta_mass_fit(xc, a, rhos):
@@ -76,15 +76,17 @@ def delta_mass_fit(xc, a, rhos):
 
 def delta_fit(xc, a):
     """
-        SR fit (complexity 19) of delta = 1 - M/M_inc = xc u (nu + xc g(xc, u)),
-        with u = 1/a and nu = -0.1 fixed, so delta -> 0 as a -> infinity.
-        The constants are truncated to 5 significant figures, which gives
-        an error more than 100 times smaller than the fit error.
+        SR fit (complexity 28) of delta = 1 - M/M_inc = xc u (nu + xc g(xc, u)),
+        with u = 1/a, nu = -0.1 fixed, and
+            g = k0 - k1 xc + k2 u - k3 u^2 + k4 xc^3 u^5 (xc + k5),
+        so delta -> 0 as a -> infinity. Constants are kept to 5 significant
+        figures, which gives a rounding error about 100 times smaller than
+        the fit error.
     """
     u = 1 / a
-    nu = -0.1
-    g = np.sqrt((xc - 0.65640)**2 + ((xc * (u - xc))**6 + 0.21926) * (u + 0.25145))
-    return xc * u * (nu + xc * g)
+    g = (0.76798 - 0.82805 * xc + 0.13200 * u - 0.0083967 * u**2
+         + 0.21975 * xc**3 * u**5 * (xc + 0.018877))
+    return xc * u * (-0.1 + xc * g)
 
 dataset_folder = "../data/dataset-A/"
 A_PLOT = [0.6, 0.45, 0.33, 0.30, 0.25]
@@ -99,7 +101,7 @@ colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
 DOT_LW = 1.2 * SCALE
 
 for a, color in zip(A_PLOT, colors):
-    data, _, rhos, _ = read_res_file(os.path.join(dataset_folder, f"a_{a:.4f}.res"))
+    data, _, rhos, _ = read_res_file(os.path.join(dataset_folder, f"a-{a:.4f}.res"))
     xc = data[:, 0] / (data[:, 1] * c_CGS**2)
     keep = xc > XC_MIN
     xc, M = xc[keep], data[keep, 4]
