@@ -6,35 +6,37 @@ import numpy as np
 
 c_CGS = 299792458e2
 
-plt.style.use("seaborn-v0_8-whitegrid")
+SCALE = 3
 plt.rcParams.update({
     "text.usetex": True,
     "font.family": "serif",
     "font.serif": ["Computer Modern"],
-    "axes.grid": True,
-    "grid.alpha": 0.28,
-    "axes.edgecolor": "0.15",
-    "axes.linewidth": 1.3,
+    "axes.linewidth": 1.3 * SCALE / 2,
+    "axes.labelsize": 9.5 * SCALE,
+    "xtick.labelsize": 8 * SCALE,
+    "ytick.labelsize": 8 * SCALE,
+    "legend.fontsize": 7.5 * SCALE,
     "legend.frameon": False,
-    "legend.fontsize": 16,
-    "axes.labelsize": 22,
-    "xtick.labelsize": 20,
-    "ytick.labelsize": 20,
-    "xtick.direction": "out",
-    "ytick.direction": "out",
-    "xtick.major.size": 8,
-    "ytick.major.size": 8,
+    "legend.handlelength": 2.2,
+    "lines.linewidth": 0.8 * SCALE,
+    "xtick.direction": "in",
+    "ytick.direction": "in",
+    "xtick.top": True,
+    "ytick.right": True,
     "xtick.minor.visible": True,
     "ytick.minor.visible": True,
-    "xtick.minor.size": 5,
-    "ytick.minor.size": 5,
-    "xtick.minor.width": 1.0,
-    "ytick.minor.width": 1.0,
+    "xtick.major.size": 3.5 * SCALE,
+    "ytick.major.size": 3.5 * SCALE,
+    "xtick.minor.size": 2 * SCALE,
+    "ytick.minor.size": 2 * SCALE,
+    "xtick.major.width": 0.6 * SCALE,
+    "ytick.major.width": 0.6 * SCALE,
+    "xtick.minor.width": 0.4 * SCALE,
+    "ytick.minor.width": 0.4 * SCALE,
     "lines.dash_capstyle": "round",
-    "lines.dashed_pattern": [4.0, 4.0],
-    "lines.dotted_pattern": [0.01, 2.2],
+    "lines.dashed_pattern": [3.0, 2.5],
+    "lines.dotted_pattern": [0.01, 2.0],
 })
-
 
 def read_res_file(filename):
     """Returns (data_array, a, rhos, n_0); data_array is cut at maximum mass.
@@ -66,16 +68,19 @@ def log_lambda_inc(xc):
 
 def delta_fit(xc, a):
     """
-        SR fit (complexity 25) of delta = log10 Lambda - log10 Lambda_inc
-            = lam1 xc + lam2 xc / a + xc^2 h^3 / a,
-            h = c0 - a + xc - xc^3 - c1 xc / a^2.
-        Constants are kept to 5 significant figures, which gives a rounding
-        error about 100 times smaller than the fit error.
+        SR fit (complexity 33) of delta = log10 Lambda - log10 Lambda_inc
+            = (LAM0 + LAM1 u) xc + xc^2 g(xc, u),   u = 1/a,
+            g = 2 xc - u - k0 - k1^2 (k2 - u)^2 + [(u (1 - xc) - k3) ((k4 - xc u)^4 - k5)]^2.
+        LAM0 and LAM1 are fixed analytically. The constants are kept to
+        6 significant figures, which gives a rounding error about 100 times
+        smaller than the fit error.
     """
-    lam1, lam2 = 3.8591, -0.59200
-    h = -0.81136 - a + xc - xc**3 - 0.076573 * xc / a**2
-    return lam1 * xc + lam2 * xc / a + xc**2 * h**3 / a
-
+    LAM0 = 60 / (7 * np.log(10))    ## O(x_c), GR incompressible star
+    LAM1 = -9 / (7 * np.log(10))    ## O(x_c / a), first-order compressibility
+    u = 1 / a
+    g = (2 * xc - u - 1.12556 - (0.674620 * (2.63726 - u))**2
+         + ((u * (1 - xc) - 1.68673) * ((0.123353 - xc * u)**4 - 0.450855))**2)
+    return (LAM0 + LAM1 * u) * xc + xc**2 * g
 
 dataset_folder = "../data/dataset-A/"
 A_PLOT = [0.6, 0.45, 0.33, 0.30, 0.25]
@@ -83,44 +88,47 @@ XC_MIN = 0.001
 XBAR_RANGE = (-2.5, -0.3)
 PLOT_FILE = "../plots/lambda_fit.pdf"
 
-fig, (ax, ax_res) = plt.subplots(2, 1, sharex=True, figsize=(10, 8),
-                                 gridspec_kw={"height_ratios": [3, 1]})
-axins = ax.inset_axes([0.56, 0.52, 0.42, 0.45])
+fig, (ax, ax_res) = plt.subplots(2, 1, sharex=True, figsize=(3.375 * SCALE, 2.9 * SCALE),
+                                 gridspec_kw={"height_ratios": [3, 1.2]}, layout="constrained")
+fig.get_layout_engine().set(hspace=0.02, h_pad=0.02)
+axins = ax.inset_axes([0.53, 0.50, 0.44, 0.46])
 colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
+DOT_LW = 1.2 * SCALE
 
 for a, color in zip(A_PLOT, colors):
-    data, _, _, _ = read_res_file(os.path.join(dataset_folder, f"a_{a:.4f}.res"))
+    data, _, _, _ = read_res_file(os.path.join(dataset_folder, f"a-{a:.4f}.res"))
     xc = data[:, 0] / (data[:, 1] * c_CGS**2)
     keep = xc > XC_MIN
     xc, log_lam = xc[keep], np.log10(data[keep, 10])
     xbar = np.log10(xc)
-    log_inc = log_lambda_inc(xc)
-    log_fit = log_inc + delta_fit(xc, a)
+    log_fit = log_lambda_inc(xc) + delta_fit(xc, a)
 
-    ax.plot(xbar, log_lam, color=color, alpha=0.8, label=rf"$a={a}$")
     for axis in (ax, axins):
+        axis.plot(xbar, log_lam, color=color, alpha=0.8)
         axis.plot(xbar, log_fit, "--", color=color)
-    axins.plot(xbar, log_lam, color=color, alpha=0.8)
-    ax_res.plot(xbar, 100 * (10**(log_fit - log_lam) - 1), "--", color=color, alpha=0.8)
-    # ax_res.plot(xbar, 100 * (10**(log_inc - log_lam) - 1), ":", lw=2.4, color=color, alpha=0.8)
+    ax_res.plot(xbar, 100 * (10**(log_fit - log_lam) - 1), "--", color=color)
 
-ax.plot([], [], "--", color="k", label="SR fit")
 x = np.linspace(*XBAR_RANGE, 200)
 for axis in (ax, axins):
-    axis.plot(x, log_lambda_inc(10**x), ":", lw=2.4, color="k", alpha=0.8,
-              label="Newtonian" if axis is ax else None)
+    axis.plot(x, log_lambda_inc(10**x), ":", lw=DOT_LW, color="k", alpha=0.8)
 
 axins.set_xlim(-0.8, -0.3)
 axins.set_ylim(0.6, 2.2)
-axins.set_xticks([-0.8, -0.6, -0.4])
-axins.tick_params(labelsize=14)
+axins.set_xticks([-0.7, -0.5])
+axins.tick_params(labelsize=6.5 * SCALE)
 
+ax_res.axhline(0, color="0.5", lw=0.5 * SCALE, zorder=0)
 ax_res.set_xlim(*XBAR_RANGE)
 ax.set_ylim(0, 11)
 ax_res.set_xlabel(r"$\bar{x} = \log_{10} x_c$")
 ax.set_ylabel(r"$\log_{10}\Lambda$")
-ax_res.set_ylabel(r"Residual in $\Lambda$ $\left[\%\right]$")
-ax.legend(loc="lower left")
+ax_res.set_ylabel(r"$\Delta\Lambda/\Lambda\ (\%)$")
+fig.align_ylabels([ax, ax_res])
 
-fig.savefig(PLOT_FILE, bbox_inches="tight")
-plt.show()
+a_handles = [plt.Line2D([], [], color=c, label=rf"$a={a}$") for a, c in zip(A_PLOT, colors)]
+style_handles = [plt.Line2D([], [], ls="--", color="k", label="SR fit"),
+                 plt.Line2D([], [], ls=":", lw=DOT_LW, color="k", label="Newtonian")]
+ax.add_artist(ax.legend(handles=a_handles, loc="lower left"))
+ax.legend(handles=style_handles, loc="lower left", bbox_to_anchor=(0.27, 0.0))
+
+fig.savefig(PLOT_FILE)

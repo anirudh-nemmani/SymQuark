@@ -2,7 +2,6 @@ import os
 import re
 from glob import glob
 
-import matplotlib.pyplot as plt
 import numpy as np
 
 N_THREADS = os.cpu_count()   ## Julia threads for PySR
@@ -11,20 +10,6 @@ os.environ["PYTHON_JULIACALL_THREADS"] = str(N_THREADS)
 from pysr import PySRRegressor, TemplateExpressionSpec
 
 c_CGS = 299792458e2
-G_CGS = 6.67430e-8
-MSUN_CGS = 1.988416e33
-
-plt.style.use("seaborn-v0_8-whitegrid")
-plt.rcParams.update({
-    "text.usetex": False,
-    "font.family": "serif",
-    "font.serif": ["Computer Modern"],
-    "legend.frameon": False,
-    "legend.fontsize": 14,
-    "axes.labelsize": 20,
-    "xtick.labelsize": 18,
-    "ytick.labelsize": 18,
-})
 
 def read_res_file(filename):
     """Returns (data_array, a, rho_0, n_0); data_array is cut at maximum mass.
@@ -60,11 +45,11 @@ XC_MAX = np.inf
 TEST_SIZE = 0.15        ## fraction of sequences (a values) held for test
 TRAIN_PER_SEQ = 150     ## training points kept per sequence (None = all); test is not affected
 SEED = 9
-OUTPUT_DIR = "../results/lambda-sr"
-RUN_ID = "delta_template"
+OUTPUT_DIR = "../results/"
+RUN_ID = "lambda-sr"
 
 xc, a, delta = [], [], []
-for f in sorted(glob(os.path.join(dataset_folder, "a_*.res"))):
+for f in sorted(glob(os.path.join(dataset_folder, "a-*.res"))):
     data, a_f, rho_0, _ = read_res_file(f)
     x = data[:, 0] / (data[:, 1] * c_CGS**2)
     keep = (x > XC_MIN) & (x < XC_MAX)
@@ -73,7 +58,7 @@ for f in sorted(glob(os.path.join(dataset_folder, "a_*.res"))):
     delta.append(np.log10(data[keep, 10]) - log_lambda_inc(x[keep]))
 xc, a, delta = map(np.concatenate, (xc, a, delta))
 
-X = np.column_stack([xc, a])    ## the features array
+X = np.column_stack([xc, 1/a])    ## the features array, the 1/a term is to make it to zero at incompressible case
 a_all = np.unique(a)
 print(f"Loaded {a_all.size} sequences, {delta.size} points")
 
@@ -99,28 +84,27 @@ print(f"Held-out a values: {test_a.tolist()}")
 
 ## Model template and training
 template = TemplateExpressionSpec(
-    combine="lam[1] * x1 + lam[2] * (x1 / x2) + g(x1, x2)",
+    combine="(60 / (7 * log(10))) * x1 + (-9 / (7 * log(10))) * (x1 * x2) + x1 * x1 * g(x1, x2)",
     expressions=["g"],
-    variable_names=["x1", "x2"],
-    parameters={"lam": 2},
+    variable_names=["x1", "x2"]
 )
 
-TARGET_REL_ERR = 1e-4   ## rms |log_lambda_fit/log_lambda - 1| you expect to reach; sets parsimony
+TARGET_REL_ERR = 1e-3   ## rms |Lambda_fit/Lambda - 1| you expect to reach; sets parsimony
 
 model = PySRRegressor(
     ## Search space
     expression_spec=template,
-    binary_operators=["+", "-", "*", "/"],
-    unary_operators=["sqrt", "square", "cube"],
+    binary_operators=["+", "-", "*"],
+    unary_operators=["square", "cube"],
     maxsize=50,
     maxdepth=10,
     ## Search size
     niterations=200,
     populations=3 * N_THREADS,
-    ## Objective: weighted L2 on delta = relative error in log lambda
+    ## Objective: L2 on delta = error in log10 Lambda
     elementwise_loss="L2DistLoss()",
     ## Complexities
-    parsimony=TARGET_REL_ERR**2 / 10,
+    parsimony=(TARGET_REL_ERR / np.log(10))**2 / 10,
     adaptive_parsimony_scaling=20.0,
     ## Performance
     parallelism="multithreading",
@@ -136,3 +120,16 @@ model = PySRRegressor(
 
 model.fit(X_train, y_train)
 print(model.get_best()["equation"])
+
+def rel_error(delta_pred, delta_true):
+    """|Lambda_fit/Lambda - 1| from predicted and true delta (in log10)."""
+    return np.abs(10**(delta_pred - delta_true) - 1)
+
+
+print(f"\n{'C':>3} {'train max':>10} {'train rms':>10} {'test max':>9} {'test rms':>9}  worst a")
+for i, row in model.equations_.iterrows():
+    err_tr = rel_error(model.predict(X_train, index=i), y_train)
+    err_te = rel_error(model.predict(X_test, index=i), y_test)
+    worst_a = 1 / X_train[np.argmax(err_tr), 1]
+    print(f"{row.complexity:3d} {100 * err_tr.max():9.3f}% {100 * np.sqrt(np.mean(err_tr**2)):9.3f}% "
+          f"{100 * err_te.max():8.3f}% {100 * np.sqrt(np.mean(err_te**2)):8.3f}%  {worst_a:.3f}")
