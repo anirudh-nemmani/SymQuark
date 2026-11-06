@@ -74,7 +74,7 @@ for f in sorted(glob(os.path.join(dataset_folder, "a_*.res"))):
     delta.append(1 - data[keep, 4] / mass_inc(x[keep], rho_0))
 xc, a, delta = map(np.concatenate, (xc, a, delta))
 
-X = np.column_stack([xc, a])    ## the features array
+X = np.column_stack([xc, 1/a])    ## the features array, the 1/a term is to make it to zero at incompressible case
 a_all = np.unique(a)
 print(f"Loaded {a_all.size} sequences, {delta.size} points")
 
@@ -101,10 +101,9 @@ print(f"Held-out a values: {test_a.tolist()}")
 
 ## Model template and training
 template = TemplateExpressionSpec(
-    combine="(x1 / x2) * (nu[1] + x1 * g(x1, x2))",
+    combine="(x1 * x2) * (-0.1 + x1 * g(x1, x2))",
     expressions=["g"],
     variable_names=["x1", "x2"],
-    parameters={"nu": 1},
 )
 
 TARGET_REL_ERR = 1e-4   ## rms |M_fit/M - 1| you expect to reach; sets parsimony
@@ -112,7 +111,7 @@ TARGET_REL_ERR = 1e-4   ## rms |M_fit/M - 1| you expect to reach; sets parsimony
 model = PySRRegressor(
     ## Search space
     expression_spec=template,
-    binary_operators=["+", "-", "*", "/"],
+    binary_operators=["+", "-", "*"],
     unary_operators=["sqrt", "square", "cube"],
     maxsize=50,
     maxdepth=10,

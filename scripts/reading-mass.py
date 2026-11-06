@@ -8,33 +8,36 @@ c_CGS = 299792458e2
 G_CGS = 6.67430e-8
 MSUN_CGS = 1.988416e33
 
-plt.style.use("seaborn-v0_8-whitegrid")
+SCALE = 3
 plt.rcParams.update({
     "text.usetex": True,
     "font.family": "serif",
     "font.serif": ["Computer Modern"],
-    "axes.grid": True,
-    "grid.alpha": 0.28,
-    "axes.edgecolor": "0.15",
-    "axes.linewidth": 1.3,
+    "axes.linewidth": 1.3 * SCALE / 2,
+    "axes.labelsize": 9.5 * SCALE,
+    "xtick.labelsize": 8 * SCALE,
+    "ytick.labelsize": 8 * SCALE,
+    "legend.fontsize": 7.5 * SCALE,
     "legend.frameon": False,
-    "legend.fontsize": 16,
-    "axes.labelsize": 22,
-    "xtick.labelsize": 20,
-    "ytick.labelsize": 20,
-    "xtick.direction": "out",
-    "ytick.direction": "out",
-    "xtick.major.size": 8,
-    "ytick.major.size": 8,
+    "legend.handlelength": 2.2,
+    "lines.linewidth": 0.8 * SCALE,
+    "xtick.direction": "in",
+    "ytick.direction": "in",
+    "xtick.top": True,
+    "ytick.right": True,
     "xtick.minor.visible": True,
     "ytick.minor.visible": True,
-    "xtick.minor.size": 5,
-    "ytick.minor.size": 5,
-    "xtick.minor.width": 1.0,
-    "ytick.minor.width": 1.0,
+    "xtick.major.size": 3.5 * SCALE,
+    "ytick.major.size": 3.5 * SCALE,
+    "xtick.minor.size": 2 * SCALE,
+    "ytick.minor.size": 2 * SCALE,
+    "xtick.major.width": 0.6 * SCALE,
+    "ytick.major.width": 0.6 * SCALE,
+    "xtick.minor.width": 0.4 * SCALE,
+    "ytick.minor.width": 0.4 * SCALE,
     "lines.dash_capstyle": "round",
-    "lines.dashed_pattern": [4.0, 4.0],
-    "lines.dotted_pattern": [0.01, 2.2],
+    "lines.dashed_pattern": [3.0, 2.5],
+    "lines.dotted_pattern": [0.01, 2.0],
 })
 
 def read_res_file(filename):
@@ -73,13 +76,15 @@ def delta_mass_fit(xc, a, rhos):
 
 def delta_fit(xc, a):
     """
-        SR fit (complexity 19) of delta = 1 - M/M_inc = (xc/a) * (nu + xc * g(xc, a)).
-        The precision of digits were truncated to 5 digits because
-        it produce 100 times smaller error than the fit error.
+        SR fit (complexity 19) of delta = 1 - M/M_inc = xc u (nu + xc g(xc, u)),
+        with u = 1/a and nu = -0.1 fixed, so delta -> 0 as a -> infinity.
+        The constants are truncated to 5 significant figures, which gives
+        an error more than 100 times smaller than the fit error.
     """
-    nu = -0.14807
-    g = (0.74045 * xc**3 / (((xc + a)**3 + a) * a**2) + 0.45055) / np.sqrt(xc)
-    return (xc / a) * (nu + xc * g)
+    u = 1 / a
+    nu = -0.1
+    g = np.sqrt((xc - 0.65640)**2 + ((xc * (u - xc))**6 + 0.21926) * (u + 0.25145))
+    return xc * u * (nu + xc * g)
 
 dataset_folder = "../data/dataset-A/"
 A_PLOT = [0.6, 0.45, 0.33, 0.30, 0.25]
@@ -87,9 +92,11 @@ XC_MIN = 0.002
 XC_RANGE = (0.02, 0.45)
 PLOT_FILE = "../plots/mass_fit.pdf"
 
-fig, (ax, ax_res) = plt.subplots(2, 1, sharex=True, figsize=(10, 8),
-                                 gridspec_kw={"height_ratios": [3, 1]})
+fig, (ax, ax_res) = plt.subplots(2, 1, sharex=True, figsize=(3.375 * SCALE, 2.9 * SCALE),
+                                 gridspec_kw={"height_ratios": [3, 1.2]}, layout="constrained")
+fig.get_layout_engine().set(hspace=0.02, h_pad=0.02)
 colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
+DOT_LW = 1.2 * SCALE
 
 for a, color in zip(A_PLOT, colors):
     data, _, rhos, _ = read_res_file(os.path.join(dataset_folder, f"a_{a:.4f}.res"))
@@ -100,25 +107,29 @@ for a, color in zip(A_PLOT, colors):
     M_fit = M_inc * (1 - delta_fit(xc, a))
     M_fit2 = M_inc - delta_mass_fit(xc, a, rhos)
 
-    ax.plot(xc, M, color=color, alpha=0.8, label=rf"$a={a}$")
-    ax.plot(xc, M_fit2, ":", lw=2.4, color=color)
+    ax.plot(xc, M, color=color, alpha=0.8)
+    ax.plot(xc, M_fit2, ":", lw=DOT_LW, color=color)
     ax.plot(xc, M_fit, "--", color=color)
 
-    ax_res.plot(xc, 100 * (M_fit2 / M - 1), ":", lw=2.4, color=color, alpha=0.4)
-    ax_res.plot(xc, 100 * (M_fit / M - 1), "--", color=color, alpha=0.8)
-
-ax.plot([], [], ":", lw=2.4, color="k", label="Approx. fit")
-ax.plot([], [], "--", color="k", label="SR fit")
+    ax_res.plot(xc, 100 * (M_fit2 / M - 1), ":", lw=DOT_LW, color=color, alpha=0.5)
+    ax_res.plot(xc, 100 * (M_fit / M - 1), "--", color=color)
 
 x = np.linspace(*XC_RANGE, 200)
-ax.plot(x, mass_inc(x, rhos), "-.", color="k", alpha=0.8, label="Incompressible")
+ax.plot(x, mass_inc(x, rhos), "-.", color="k", alpha=0.8)
 
+ax_res.axhline(0, color="0.5", lw=0.5 * SCALE, zorder=0)
 ax_res.set_xlim(*XC_RANGE)
 ax.set_ylim(0.1, 3)
 ax_res.set_xlabel(r"$x_c$")
-ax.set_ylabel(r"$M\ \left[{\rm M}_\odot\right]$")
-ax_res.set_ylabel(r"Residual $\left[\%\right]$")
-ax.legend(loc="lower right")
+ax.set_ylabel(r"$M\ ({\rm M}_\odot)$")
+ax_res.set_ylabel(r"$\Delta M/M\ (\%)$")
 
-fig.savefig(PLOT_FILE, bbox_inches="tight")
-plt.show()
+a_handles = [plt.Line2D([], [], color=c, label=rf"$a={a}$") for a, c in zip(A_PLOT, colors)]
+style_handles = [plt.Line2D([], [], ls="-.", color="k", label="Incompressible"),
+                 plt.Line2D([], [], ls="--", color="k", label="SR fit"),
+                 plt.Line2D([], [], ls=":", lw=DOT_LW, color="k", label="Approx. fit")]
+ax.add_artist(ax.legend(handles=a_handles, loc="upper left"))
+ax.legend(handles=style_handles, loc="lower right")
+fig.align_ylabels([ax, ax_res])
+
+fig.savefig(PLOT_FILE)
