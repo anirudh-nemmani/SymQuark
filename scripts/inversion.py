@@ -2,9 +2,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import LinearSegmentedColormap
 
-c_CGS = 299792458e2
-G_CGS = 6.67430e-8
-MSUN_CGS = 1.988416e33
+c_CGS = 299792458e2         ## speed of light (cm/s), exact
+GC2_CGS = 7.4261602691e-29  ## G/c^2 (cm/g): G = 6.67430e-8 (CODATA 2022)
+MSUN_CGS = 1.9884098707e33  ## M_sun (g) = (GM)_sun / G, IAU 2015 nominal (GM)_sun
 
 SCALE = 3
 plt.rcParams.update({
@@ -13,6 +13,9 @@ plt.rcParams.update({
     "font.serif": ["Computer Modern"],
     "axes.linewidth": 1.3 * SCALE / 2,
     "axes.labelsize": 9.5 * SCALE,
+    "axes.labelpad": 2.0 * SCALE,
+    "xtick.major.pad": 2.0 * SCALE,
+    "ytick.major.pad": 2.0 * SCALE,
     "xtick.labelsize": 8 * SCALE,
     "ytick.labelsize": 8 * SCALE,
     "legend.fontsize": 7.5 * SCALE,
@@ -38,7 +41,7 @@ plt.rcParams.update({
 
 def mass_inc(xc, rhos):
     """Mass of the incompressible star (M_sun) for xc and surface density (g/cm^3)."""
-    beta = np.sqrt(3 * c_CGS**6 / (32 * np.pi * G_CGS**3 * MSUN_CGS**2 * rhos))
+    beta = np.sqrt(3 / (32 * np.pi * GC2_CGS**3 * rhos)) / MSUN_CGS
     return beta * (1 - ((1 + xc) / (1 + 3 * xc))**2)**1.5
 
 def delta_mass(xc, a):
@@ -61,11 +64,6 @@ def delta_fit(xc, a):
          + ((u * (1 - xc) - 1.68673) * ((0.123353 - xc * u)**4 - 0.450855))**2)
     return (LAM0 + LAM1 * u) * xc + xc**2 * g
 
-def delta_lambda(xc, a):
-    """SR fit (complexity 23) of delta = log10 Lambda - log10 Lambda_inc."""
-    g = xc - a - 1.2414 + (xc - a + 0.041654) * (a - 0.34703) / a**3 - 0.26442 / a**2
-    return 60 / (7 * np.log(10)) * xc - 9 / (7 * np.log(10)) * xc / a + xc**2 * g
-
 def panel(ax, x, y, z, levels, fmt, cbar_label, boundary, cmap=None):
     """Colour map of z(x, y) with labelled contours, the maximum-mass line and
     the unstable region (masked cells) in grey. Returns the colour bar."""
@@ -85,7 +83,7 @@ def panel(ax, x, y, z, levels, fmt, cbar_label, boundary, cmap=None):
         if 90 < text.get_rotation() % 360 < 300:
             text.set_rotation(text.get_rotation() - 180)
     ax.plot(boundary, y, color="k")
-    ax.set_facecolor("0.88")
+    ax.set_facecolor("0.95")
     ax.text(0.90, 0.25, r"$x_c > x_{c,\rm max}$", transform=ax.transAxes, rotation=90,
             ha="center", va="center", color="0.3", fontsize=7.5 * SCALE)
     return cbar
@@ -103,7 +101,7 @@ a = np.linspace(*A_RANGE, 400)
 xc = np.geomspace(*XC_RANGE, 3000)
 XC, A = np.meshgrid(xc, a)
 M = mass_inc(XC, RHOS) * (1 - delta_mass(XC, A))
-log_lam = log_lambda_inc(XC) + delta_lambda(XC, A)
+log_lam = log_lambda_inc(XC) + delta_fit(XC, A)
 
 ## stable branch: x_c up to the maximum mass, for each a
 i_max = np.argmax(M, axis=1)
@@ -135,7 +133,7 @@ cbar = panel(ax_r, np.log10(xc), a, np.ma.masked_where(unstable, log_lam), [2, 4
 cbar.ax.invert_xaxis()
 ax_r.set_xlim(-2.5, 0)
 ax_r.set_xlabel(r"$\bar{x} = \log_{10} x_c$")
-fig.savefig(PLOT_DIR + "lambda_contour.pdf")
+fig.savefig(PLOT_DIR + "lambda-contour.pdf")
 
 fig, (ax_l, ax_r) = plt.subplots(1, 2, sharey=True, figsize=(3.375 * SCALE, 2.2 * SCALE),
                                  layout="constrained")
@@ -148,4 +146,4 @@ panel(ax_r, xc, a, np.ma.masked_where(unstable, M), [1.0, 1.5, 2.0, 2.5], "%.1f"
       r"$M\ ({\rm M}_\odot)$", xc_max)
 ax_r.set_xlim(0.01, 1.05 * xc_max.max())
 ax_r.set_xlabel(r"$x_c$")
-fig.savefig(PLOT_DIR + "mass_contour.pdf")
+fig.savefig(PLOT_DIR + "mass-contour.pdf")

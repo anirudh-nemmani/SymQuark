@@ -13,6 +13,9 @@ plt.rcParams.update({
     "font.serif": ["Computer Modern"],
     "axes.linewidth": 1.3 * SCALE / 2,
     "axes.labelsize": 9.5 * SCALE,
+    "axes.labelpad": 2.0 * SCALE,
+    "xtick.major.pad": 2.0 * SCALE,
+    "ytick.major.pad": 2.0 * SCALE,
     "xtick.labelsize": 8 * SCALE,
     "ytick.labelsize": 8 * SCALE,
     "legend.fontsize": 7.5 * SCALE,
@@ -37,6 +40,16 @@ plt.rcParams.update({
     "lines.dashed_pattern": [3.0, 2.5],
     "lines.dotted_pattern": [0.01, 2.0],
 })
+
+## one colour per value of a, the same in every figure (a = 1/3 uses the 0.33 colour); no blue or
+## orange, which are kept for the ET-CE and LVK posteriors
+A_COLOR = {0.20: "#2ca02c", 0.25: "#e6ab02", 0.30: "#1b9e77", 0.33: "#d62728", 0.40: "#8c564b",
+           0.45: "#7f7f7f", 0.60: "#9467bd", 0.80: "#bcbd22", 1.00: "#000000"}
+
+
+def a_label(a):
+    """'a = 1/3' for a = 1/3, else 'a = 0.33' etc."""
+    return r"$a = 1/3$" if abs(a - 1 / 3) < 1e-3 else rf"$a = {a:g}$"
 
 def read_res_file(filename):
     """Returns (data_array, a, rhos, n_0); data_array is cut at maximum mass.
@@ -86,16 +99,16 @@ dataset_folder = "../data/dataset-A/"
 A_PLOT = [0.6, 0.45, 0.33, 0.30, 0.25]
 XC_MIN = 0.001
 XBAR_RANGE = (-2.5, -0.3)
-PLOT_FILE = "../plots/lambda_fit.pdf"
+PLOT_FILE = "../plots/lambda-fit.pdf"
 
 fig, (ax, ax_res) = plt.subplots(2, 1, sharex=True, figsize=(3.375 * SCALE, 2.9 * SCALE),
                                  gridspec_kw={"height_ratios": [3, 1.2]}, layout="constrained")
 fig.get_layout_engine().set(hspace=0.02, h_pad=0.02)
 axins = ax.inset_axes([0.53, 0.50, 0.44, 0.46])
-colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
 DOT_LW = 1.2 * SCALE
 
-for a, color in zip(A_PLOT, colors):
+for a in A_PLOT:
+    color = A_COLOR[round(a, 2)]
     data, _, _, _ = read_res_file(os.path.join(dataset_folder, f"a-{a:.4f}.res"))
     xc = data[:, 0] / (data[:, 1] * c_CGS**2)
     keep = xc > XC_MIN
@@ -125,7 +138,7 @@ ax.set_ylabel(r"$\log_{10}\Lambda$")
 ax_res.set_ylabel(r"$\Delta\Lambda/\Lambda\ (\%)$")
 fig.align_ylabels([ax, ax_res])
 
-a_handles = [plt.Line2D([], [], color=c, label=rf"$a={a}$") for a, c in zip(A_PLOT, colors)]
+a_handles = [plt.Line2D([], [], color=A_COLOR[round(a, 2)], label=a_label(a)) for a in A_PLOT]
 style_handles = [plt.Line2D([], [], ls="--", color="k", label="SR fit"),
                  plt.Line2D([], [], ls=":", lw=DOT_LW, color="k", label="Newtonian")]
 ax.add_artist(ax.legend(handles=a_handles, loc="lower left"))
