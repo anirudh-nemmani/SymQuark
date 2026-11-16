@@ -5,8 +5,16 @@ import matplotlib.pyplot as plt
 import numpy as np
 from bilby.core.result import read_in_result
 from bilby.gw.conversion import luminosity_distance_to_redshift
+from matplotlib import patheffects
 from matplotlib.lines import Line2D
-from matplotlib.patches import Patch
+from matplotlib.patches import Patch, Rectangle
+from matplotlib.ticker import (
+    AutoMinorLocator,
+    FormatStrFormatter,
+    LogLocator,
+    MultipleLocator,
+    NullFormatter,
+)
 from scipy import stats
 
 SCALE = 3
@@ -117,6 +125,17 @@ BAND_ALPHAS = [0.35, 0.55, 0.75]        ## 3, 2, 1 sigma
 LINE_ALPHAS = [0.4, 0.7, 1.0]
 PLOT_FILE = "../plots/mass-lambda.pdf"
 
+## zoom on the low-mass ET-CE posterior, too narrow in M to see in the full plot: one panel per star
+INSET_RUN = "ET-CE, low mass"
+INSET_BOX = [0.25, 0.64, 0.29, 0.32]    ## both panels together: x, y, width, height (fraction of the axes)
+INSET_GAP = 0.025                       ## gap between the two panels
+INSET_HALF_WIDTH = 0.004                ## M window around each star's median (M_sun)
+INSET_XSTEP = 0.004                     ## major ticks of M
+INSET_YLIM = (1e2, 1e6)
+INSET_YTICKS = (1e3, 1e4, 1e5)          ## labelled Lambda (none at the edges, where they would crowd)
+INSET_TICK_SIZE, INSET_LW = 5.0 * SCALE, 0.6
+HALO = [patheffects.withStroke(linewidth=1.5 * SCALE, foreground="white")]
+
 fig, ax = plt.subplots(figsize=(3.375 * SCALE, 3.0 * SCALE), layout="constrained")
 
 a_values = []
@@ -144,19 +163,66 @@ for (mass, lam), color in zip(gw, GW_COLORS, strict=True):
     for level, alpha in zip(levels, LINE_ALPHAS, strict=True):
         ax.contour(X, Y, Z, levels=[level], colors=color, linewidths=0.5 * SCALE, alpha=alpha)
 
-for _label, path, color in reversed(PE_RUNS):        ## LVK first, ET-CE drawn on top
+def fill_contours(ax, X, Y, Z, edges, color):
+    for i, alpha in enumerate(BAND_ALPHAS):
+        if edges[i + 1] > edges[i]:
+            ax.contourf(X, 10**Y, Z, levels=[edges[i], edges[i + 1]], colors=[color], alpha=alpha)
+
+
+zoomed = {}                                          ## star -> KDE of the inset run, its colour and median M
+for label, path, color in reversed(PE_RUNS):         ## LVK first, ET-CE drawn on top
     post = read_in_result(path).posterior
     for star in (1, 2):
         mass, lam = post[f"mass_{star}_source"].to_numpy(), post[f"lambda_{star}"].to_numpy()
         X, Y, Z, levels = kde_with_levels(mass[lam > 0], np.log10(lam[lam > 0]))
         edges = levels + [Z.max()]
-        for i, alpha in enumerate(BAND_ALPHAS):
-            if edges[i + 1] > edges[i]:
-                ax.contourf(X, 10**Y, Z, levels=[edges[i], edges[i + 1]], colors=[color], alpha=alpha)
+        fill_contours(ax, X, Y, Z, edges, color)
+        if label == INSET_RUN:
+            zoomed[star] = (X, Y, Z, edges, color, float(np.median(mass)))
 
 ## injected values, drawn on top of the posteriors
 m_inj, lam_inj = zip(*INJECTION, strict=True)
-ax.plot(m_inj, lam_inj, "o", color="k", ms=1.8 * SCALE, mec="white", mew=0.3 * SCALE, zorder=5)
+ax.plot(m_inj, lam_inj, "o", color="k", ms=3 * SCALE, mec="white", mew=0.3 * SCALE, zorder=5)
+
+
+
+
+def copy_line(line, axins):
+    """The same curve or markers in the inset, with thinner lines."""
+    axins.add_line(Line2D(line.get_xdata(), line.get_ydata(), color=line.get_color(), ls=line.get_linestyle(),
+                          lw=INSET_LW * line.get_linewidth(), alpha=line.get_alpha(), marker=line.get_marker(),
+                          ms=INSET_LW * line.get_markersize(), mec=line.get_markeredgecolor(),
+                          mew=INSET_LW * line.get_markeredgewidth(), zorder=line.get_zorder()))
+
+
+x0, y0, width, height = INSET_BOX
+panel_width = (width - INSET_GAP) / 2
+lines = list(ax.lines)                               ## curves and injected stars drawn so far
+insets = []
+for k, star in enumerate((2, 1)):                    ## lighter star on the left
+    X, Y, Z, edges, color, m_med = zoomed[star]
+    axins = ax.inset_axes((x0 + k * (panel_width + INSET_GAP), y0, panel_width, height))
+    axins.set_zorder(9)
+    axins.add_patch(Rectangle((0, 0), 1, 1, transform=axins.transAxes, facecolor="white", edgecolor="none",
+                              zorder=-10))
+    fill_contours(axins, X, Y, Z, edges, color)
+    for line in lines:
+        copy_line(line, axins)
+    axins.set_yscale("log")
+    axins.set_xlim(m_med - INSET_HALF_WIDTH, m_med + INSET_HALF_WIDTH)
+    axins.set_ylim(*INSET_YLIM)
+    axins.xaxis.set_major_locator(MultipleLocator(INSET_XSTEP))
+    axins.xaxis.set_major_formatter(FormatStrFormatter("%.3f"))
+    axins.xaxis.set_minor_locator(AutoMinorLocator(4))
+    axins.set_yticks(INSET_YTICKS)
+    axins.yaxis.set_minor_locator(LogLocator(base=10, subs=tuple(range(2, 10)), numticks=10))
+    axins.yaxis.set_minor_formatter(NullFormatter())
+    axins.tick_params(which="both", labelsize=INSET_TICK_SIZE, pad=1.0 * SCALE)
+    if k == 1:
+        axins.tick_params(labelleft=False)
+    axins.text(0.08, 0.92, rf"$m_{star}$", transform=axins.transAxes, ha="left", va="top",
+               fontsize=6 * SCALE, zorder=10)
+    insets.append(axins)
 
 ax.set_yscale("log")
 ax.set_xlim(0.3, 3.5)
@@ -174,5 +240,10 @@ ax.add_artist(ax.legend(handles=data_handles, loc="upper right"))
 
 ax.legend(handles=a_handles[0::3] + a_handles[1::3] + a_handles[2::3] + rho_handles,
           ncol=4, loc="lower center", bbox_to_anchor=(0.5, 1.0), columnspacing=1.2)
+
+fig.canvas.draw()                                    ## inset tick labels exist now: white halo over the curves
+for axins in insets:
+    for tick in axins.get_xticklabels() + axins.get_yticklabels():
+        tick.set_path_effects(HALO)
 
 fig.savefig(PLOT_FILE)

@@ -12,6 +12,7 @@ from matplotlib.ticker import (
     FuncFormatter,
     LogLocator,
     MaxNLocator,
+    MultipleLocator,
     NullFormatter,
 )
 
@@ -20,6 +21,7 @@ PANELS = [
      ## zoom on ET-CE, whose prediction band is thinner than a line in the full panel
      "inset": {"box": [0.50, 0.12, 0.32, 0.26],   ## x, y, width, height (fraction of the panel)
                "xlim": (0.326, 0.348), "ylim": (81.0, 95.0), "net": "ET-CE",
+               "xstep": 0.01,                     ## major ticks of a at multiples of this
                "label_at": 0.60}},                ## position of "predicted" along the inset's width
     {"title": "SLy4 injection", "dir": "../data/gw-results/sly4/", "a_inj": None, "inset": None},
 ]
@@ -242,8 +244,9 @@ def add_inset(ax, events, inset, a_inj):
         axins.axvline(a_inj, color=C_TRUTH, ls="--", lw=INSET_LW * 0.6 * SCALE, zorder=8)
     axins.set_xlim(*inset["xlim"])
     axins.set_ylim(*inset["ylim"])
+    axins.xaxis.set_major_locator(MultipleLocator(inset["xstep"]))
+    axins.yaxis.set_major_locator(MaxNLocator(3))
     for axis in (axins.xaxis, axins.yaxis):
-        axis.set_major_locator(MaxNLocator(3))
         axis.set_minor_locator(AutoMinorLocator())
     axins.tick_params(which="both", labelsize=INSET_TICK_SIZE, pad=1.0 * SCALE)
     ax.indicate_inset_zoom(axins, edgecolor="0.35", alpha=1.0, linewidth=0.5 * SCALE)
@@ -289,8 +292,8 @@ for ax, panel in zip(axes, PANELS, strict=True):
     draw(ax, events)
     label_curves(ax, events)
     grey_labels.append((ax, *shade_no_star(ax, events, events["ET-CE"]["m1"])))
-    if events["ET-CE"]["closest"] is not None:
-        ratio_arrow(ax, events["ET-CE"]["closest"], events["ET-CE"]["meas"][1])
+    # if events["ET-CE"]["closest"] is not None:
+    #     ratio_arrow(ax, events["ET-CE"]["closest"], events["ET-CE"]["meas"][1])
     if panel["a_inj"] is not None:
         ax.axvline(panel["a_inj"], color=C_TRUTH, ls="--", lw=0.6 * SCALE, zorder=8)
     if panel["inset"] is not None:
