@@ -101,7 +101,7 @@ ax.set_ylim(1, 1e8)
 ax.set_xlabel(r"$C = GM/(Rc^2)$")
 ax.set_ylabel(r"$\Lambda$")
 
-stacked_legends(ax, [("Quark stars", qs), ("Hadronic stars", had)])
+stacked_legends(ax, [("Quark stars", qs), ("Nucleonic stars", had)])
 ax.legend(handles=[lg, inc] + nojump, loc="lower left")
 
 fig.savefig(PLOT_FILE)

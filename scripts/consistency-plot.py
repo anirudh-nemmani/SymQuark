@@ -7,7 +7,13 @@ from matplotlib.colors import to_hex, to_rgb
 from matplotlib.layout_engine import ConstrainedLayoutEngine
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch, Rectangle
-from matplotlib.ticker import FuncFormatter, LogLocator, MaxNLocator, NullFormatter
+from matplotlib.ticker import (
+    AutoMinorLocator,
+    FuncFormatter,
+    LogLocator,
+    MaxNLocator,
+    NullFormatter,
+)
 
 PANELS = [
     {"title": "QS injection", "dir": "../data/gw-results/quark/", "a_inj": 0.33,
@@ -236,15 +242,15 @@ def add_inset(ax, events, inset, a_inj):
         axins.axvline(a_inj, color=C_TRUTH, ls="--", lw=INSET_LW * 0.6 * SCALE, zorder=8)
     axins.set_xlim(*inset["xlim"])
     axins.set_ylim(*inset["ylim"])
-    axins.xaxis.set_major_locator(MaxNLocator(3))
-    axins.yaxis.set_major_locator(MaxNLocator(3))
+    for axis in (axins.xaxis, axins.yaxis):
+        axis.set_major_locator(MaxNLocator(3))
+        axis.set_minor_locator(AutoMinorLocator())
     axins.tick_params(which="both", labelsize=INSET_TICK_SIZE, pad=1.0 * SCALE)
-    axins.tick_params(which="minor", length=0)
     ax.indicate_inset_zoom(axins, edgecolor="0.35", alpha=1.0, linewidth=0.5 * SCALE)
 
     note = {"color": C_NOTE, "fontsize": INSET_NOTE_SIZE, "zorder": 10}
     width = inset["xlim"][1] - inset["xlim"][0]
-    axins.text(inset["xlim"][1] - 0.03 * width, 0.5 * (e["meas"][0] + e["meas"][1]), "measured",
+    axins.text(inset["xlim"][1] - 0.06 * width, 0.5 * (e["meas"][0] + e["meas"][1]), "measured",
                ha="right", va="center", **note)
     ok = np.isfinite(e["pred"][:, 1])
     a_n, med = e["a"][ok], e["pred"][ok, 1]

@@ -14,6 +14,7 @@ DATASET_B = "../data/dataset-B/"
 FILES_B = "*.res"
 XC_MIN = 0.001
 TEST_SIZE = 0.15
+TRAIN_PER_SEQ = 150         ## training points per sequence (None = all)
 SEED = 9
 
 def read_res_file(filename):
@@ -75,11 +76,13 @@ def load(folder, pattern):
         L.append(data[keep, 10])
     return map(np.concatenate, (xc, a, rhos, M, L))
 
-
 def report(name, mask, xc, a, rhos, M, L):
+    if not mask.any():
+        print(f"{name:<12} {0:6d}   no points")
+        return
     err_M = np.abs(mass_fit(xc[mask], a[mask], rhos[mask]) / M[mask] - 1)
     err_L = np.abs(lambda_fit(xc[mask], a[mask]) / L[mask] - 1)
-    print(f"{name:<10} {mask.sum():6d}   M: rms {np.sqrt(np.mean(err_M**2)):.2e}  max {err_M.max():.2e}"
+    print(f"{name:<12} {mask.sum():6d}   M: rms {np.sqrt(np.mean(err_M**2)):.2e}  max {err_M.max():.2e}"
           f"   Lambda: rms {np.sqrt(np.mean(err_L**2)):.2e}  max {err_L.max():.2e}")
 
 
@@ -87,10 +90,20 @@ def report(name, mask, xc, a, rhos, M, L):
 xc, a, rhos, M, L = load(DATASET_A, FILES_A)
 a_all = np.unique(a)
 rng = np.random.default_rng(SEED)
-test_a = rng.choice(a_all, size=max(1, round(TEST_SIZE * a_all.size)), replace=False)
+test_a = np.sort(rng.choice(a_all, size=max(1, round(TEST_SIZE * a_all.size)), replace=False))
 is_test = np.isin(a, test_a)
-print(f"{'':<10} {'points':>6}   relative errors |fit/TOV - 1|")
-report("A train", ~is_test, xc, a, rhos, M, L)
+
+is_train = np.zeros(a.size, dtype=bool)
+for a_val in np.setdiff1d(a_all, test_a):
+    rows = np.flatnonzero(a == a_val)
+    if TRAIN_PER_SEQ and rows.size > TRAIN_PER_SEQ:
+        rows = rows[np.linspace(0, rows.size - 1, TRAIN_PER_SEQ).round().astype(int)]
+    is_train[rows] = True
+
+print(f"Held-out a values: {test_a.tolist()}")
+print(f"{'':<12} {'points':>6}   relative errors |fit/TOV - 1|")
+report("A train", is_train, xc, a, rhos, M, L)
+report("A between", ~is_test & ~is_train, xc, a, rhos, M, L)
 report("A test", is_test, xc, a, rhos, M, L)
 
 ## dataset B, all sequences (rho_s is read from each file)
