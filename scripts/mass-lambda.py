@@ -6,6 +6,7 @@ import numpy as np
 from bilby.core.result import read_in_result
 from bilby.gw.conversion import luminosity_distance_to_redshift
 from matplotlib import patheffects
+from matplotlib.colors import LinearSegmentedColormap, PowerNorm, to_rgb, to_rgba
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch, Rectangle
 from matplotlib.ticker import (
@@ -101,16 +102,23 @@ A_COLOR = {0.20: "#2ca02c", 0.25: "#e6ab02", 0.30: "#1b9e77", 0.33: "#d62728", 0
 
 
 def a_label(a):
-    """'a = 1/3' for a = 1/3, else 'a = 0.33' etc."""
-    return r"$a = 1/3$" if abs(a - 1 / 3) < 1e-3 else rf"$a = {a:g}$"
+    """'a = 1/3' for a = 1/3, else 'a = 0.2', ..., 'a = 1.0' (always at least one decimal)."""
+    if abs(a - 1 / 3) < 1e-3:
+        return r"$a = 1/3$"
+    value = f"{a:g}"
+    if "." not in value:          ## whole numbers: 1 -> 1.0
+        value += ".0"
+    return rf"$a = {value}$"
 
 A_TAGS = ["0p2", "0p33", "0p4", "0p6", "0p8", "1p0"]     ## file names; a itself is read from each file
-RHOS = [("4e14", "-", r"$\rho_s = 4\times10^{14}$"), ("9e14", "--", r"$\rho_s = 9\times10^{14}$")]
+RHOS = [("4e14", "-", r"$\rho_s = 4\cdot10^{14}\,{\rm g/cm^3}$"),
+        ("9e14", "--", r"$\rho_s = 9\cdot10^{14}\,{\rm g/cm^3}$")]
 GW170817_FILE = "../data/gw-results/GW170817-GWTC-1.hdf5"
 PE_DIR = "../data/gw-results/quark/"
 
+## outlines solid for both networks: dashed is kept for the independent analysis in the EOS posterior figure
 PE_RUNS = [
-    ("ET-CE, low mass", PE_DIR + "low-mass-analysis-ETCE-result.hdf5", "#56B4E9"), #56B4E9
+    ("ET-CE, low mass", PE_DIR + "low-mass-analysis-ETCE-result.hdf5", "#56B4E9"),
     ("ET-CE, high mass", PE_DIR + "high-mass-analysis-ETCE-result.hdf5", "#0072B2"),
     ("LVK, low mass", PE_DIR + "low-mass-analysis-A1H1K1L1V1-result.hdf5", "#CC79A7"),
     ("LVK, high mass", PE_DIR + "high-mass-analysis-A1H1K1L1V1-result.hdf5", "#D55E00"),
@@ -121,8 +129,13 @@ INJECTION = [(0.501723, 45544.1), (0.402338, 106555.0),
              (1.90037, 65.5479), (1.80006, 104.152)]
 
 GW_COLORS = ("0.25", "0.6")             ## GW170817 m_1, m_2: greys, so they cannot be mistaken for an a curve
-BAND_ALPHAS = [0.35, 0.55, 0.75]        ## 3, 2, 1 sigma
-LINE_ALPHAS = [0.4, 0.7, 1.0]
+## posteriors (GW170817 too) as a smooth density shading inside the 3 sigma region (98.9%), outlined at
+## 1 and 3 sigma
+DENSITY_ALPHA = 0.6                     ## opacity at the peak of the density
+GW_DENSITY_ALPHA = 0.4                  ## GW170817: lighter, so its dark grey 1 sigma line stays visible
+DENSITY_GAMMA = 1.0                     ## < 1 brings out the tails of the shading
+OUTLINE_DARKEN = 0.7                    ## outlines in a darker shade of the colour: visible over their own shading
+LEGEND_SIZE = 6.5 * SCALE               ## all legends: the top one holds the six a and the two rho_s entries
 PLOT_FILE = "../plots/mass-lambda.pdf"
 
 ## zoom on the low-mass ET-CE posterior, too narrow in M to see in the full plot: one panel per star
@@ -134,6 +147,7 @@ INSET_XSTEP = 0.004                     ## major ticks of M
 INSET_YLIM = (1e2, 1e6)
 INSET_YTICKS = (1e3, 1e4, 1e5)          ## labelled Lambda (none at the edges, where they would crowd)
 INSET_TICK_SIZE, INSET_LW = 5.0 * SCALE, 0.6
+INSET_MS = 1.0
 HALO = [patheffects.withStroke(linewidth=1.5 * SCALE, foreground="white")]
 
 fig, ax = plt.subplots(figsize=(3.375 * SCALE, 3.0 * SCALE), layout="constrained")
@@ -158,16 +172,25 @@ with h5py.File(GW170817_FILE, "r") as f:
 z = luminosity_distance_to_redshift(gw_post["luminosity_distance_Mpc"])
 gw = [(gw_post["m1_detector_frame_Msun"] / (1 + z), gw_post["lambda1"]),
       (gw_post["m2_detector_frame_Msun"] / (1 + z), gw_post["lambda2"])]
-for (mass, lam), color in zip(gw, GW_COLORS, strict=True):
-    X, Y, Z, levels = kde_with_levels(mass, lam)
-    for level, alpha in zip(levels, LINE_ALPHAS, strict=True):
-        ax.contour(X, Y, Z, levels=[level], colors=color, linewidths=0.5 * SCALE, alpha=alpha)
+def darker(color):
+    r, g, b = (OUTLINE_DARKEN * c for c in to_rgb(color))
+    return (r, g, b)
 
-def fill_contours(ax, X, Y, Z, edges, color):
-    for i, alpha in enumerate(BAND_ALPHAS):
-        if edges[i + 1] > edges[i]:
-            ax.contourf(X, 10**Y, Z, levels=[edges[i], edges[i + 1]], colors=[color], alpha=alpha)
 
+def draw_posterior(ax, X, L, Z, levels, color, lw=0.4 * SCALE, alpha=DENSITY_ALPHA):
+    """Density shading (transparent to the colour at the peak) inside the 3 sigma region, outlined at 1 and
+    3 sigma in a darker shade (levels run 3, 2, 1 sigma); L is the Lambda grid."""
+    cmap = LinearSegmentedColormap.from_list("", [to_rgba(color, 0.0), to_rgba(color, alpha)])
+    shade = np.where(Z >= levels[0], Z, 0.0)          ## nothing outside 3 sigma
+    ax.pcolormesh(X, L, shade, cmap=cmap, norm=PowerNorm(DENSITY_GAMMA, vmin=0, vmax=Z.max()),
+                  shading="gouraud", rasterized=True, zorder=1.5)          ## shading and outlines below the
+    ax.contour(X, L, Z, levels=[levels[0], levels[2]], colors=[darker(color)], linewidths=lw,
+               zorder=1.6)                                                   ## curves
+
+
+for (mass, lam), color in zip(gw, GW_COLORS, strict=True):    ## KDE in log10 Lambda, as the PE posteriors
+    X, Y, Z, levels = kde_with_levels(mass[lam > 0], np.log10(lam[lam > 0]))
+    draw_posterior(ax, X, 10**Y, Z, levels, color, alpha=GW_DENSITY_ALPHA)
 
 zoomed = {}                                          ## star -> KDE of the inset run, its colour and median M
 for label, path, color in reversed(PE_RUNS):         ## LVK first, ET-CE drawn on top
@@ -175,37 +198,33 @@ for label, path, color in reversed(PE_RUNS):         ## LVK first, ET-CE drawn o
     for star in (1, 2):
         mass, lam = post[f"mass_{star}_source"].to_numpy(), post[f"lambda_{star}"].to_numpy()
         X, Y, Z, levels = kde_with_levels(mass[lam > 0], np.log10(lam[lam > 0]))
-        edges = levels + [Z.max()]
-        fill_contours(ax, X, Y, Z, edges, color)
+        draw_posterior(ax, X, 10**Y, Z, levels, color)
         if label == INSET_RUN:
-            zoomed[star] = (X, Y, Z, edges, color, float(np.median(mass)))
+            zoomed[star] = (X, Y, Z, levels, color, float(np.median(mass)))
 
 ## injected values, drawn on top of the posteriors
 m_inj, lam_inj = zip(*INJECTION, strict=True)
-ax.plot(m_inj, lam_inj, "o", color="k", ms=3 * SCALE, mec="white", mew=0.3 * SCALE, zorder=5)
-
-
-
+ax.plot(m_inj, lam_inj, "o", color="k", ms=4 * SCALE, mec="white", mew=0.6 * SCALE, zorder=5)   ## as in the
+                                                                                     ## SLy4 vs QS figure
 
 def copy_line(line, axins):
     """The same curve or markers in the inset, with thinner lines."""
     axins.add_line(Line2D(line.get_xdata(), line.get_ydata(), color=line.get_color(), ls=line.get_linestyle(),
                           lw=INSET_LW * line.get_linewidth(), alpha=line.get_alpha(), marker=line.get_marker(),
-                          ms=INSET_LW * line.get_markersize(), mec=line.get_markeredgecolor(),
-                          mew=INSET_LW * line.get_markeredgewidth(), zorder=line.get_zorder()))
-
+                          ms=INSET_MS * line.get_markersize(), mec=line.get_markeredgecolor(),
+                          mew=INSET_MS * line.get_markeredgewidth(), zorder=line.get_zorder()))
 
 x0, y0, width, height = INSET_BOX
 panel_width = (width - INSET_GAP) / 2
 lines = list(ax.lines)                               ## curves and injected stars drawn so far
 insets = []
 for k, star in enumerate((2, 1)):                    ## lighter star on the left
-    X, Y, Z, edges, color, m_med = zoomed[star]
+    X, Y, Z, levels, color, m_med = zoomed[star]
     axins = ax.inset_axes((x0 + k * (panel_width + INSET_GAP), y0, panel_width, height))
     axins.set_zorder(9)
     axins.add_patch(Rectangle((0, 0), 1, 1, transform=axins.transAxes, facecolor="white", edgecolor="none",
                               zorder=-10))
-    fill_contours(axins, X, Y, Z, edges, color)
+    draw_posterior(axins, X, 10**Y, Z, levels, color, lw=0.35 * SCALE)
     for line in lines:
         copy_line(line, axins)
     axins.set_yscale("log")
@@ -232,14 +251,16 @@ ax.set_ylabel(r"$\Lambda$")
 
 a_handles = [Line2D([], [], color=A_COLOR[round(a, 2)], label=a_label(a)) for a in a_values]
 rho_handles = [Line2D([], [], ls=ls, color="0.45", label=lab) for _, ls, lab in RHOS]   ## grey: a = 1 is black
-data_handles = ([Line2D([], [], color=c, lw=0.5 * SCALE, label=rf"GW170817, $m_{i}$")
-                 for i, c in zip((1, 2), GW_COLORS, strict=True)]
-                + [Patch(facecolor=c, edgecolor="none", alpha=0.6, label=lab) for lab, _, c in PE_RUNS])
+data_handles = ([Patch(facecolor=to_rgba(c, GW_DENSITY_ALPHA), edgecolor=darker(c), lw=0.4 * SCALE,
+                       label=rf"GW170817, $m_{i}$") for i, c in zip((1, 2), GW_COLORS, strict=True)]
+                + [Patch(facecolor=to_rgba(c, 0.35), edgecolor=darker(c), lw=0.4 * SCALE, label=lab)
+                   for lab, _, c in PE_RUNS])
 
-ax.add_artist(ax.legend(handles=data_handles, loc="upper right"))
+ax.add_artist(ax.legend(handles=data_handles, loc="upper right", fontsize=LEGEND_SIZE))
 
-ax.legend(handles=a_handles[0::3] + a_handles[1::3] + a_handles[2::3] + rho_handles,
-          ncol=4, loc="lower center", bbox_to_anchor=(0.5, 1.0), columnspacing=1.2)
+## above the plot, in two rows: the values of a, then rho_s
+ax.legend(handles=a_handles[0::3] + a_handles[1::3] + a_handles[2::3] + rho_handles, fontsize=LEGEND_SIZE,
+          ncol=4, loc="lower center", bbox_to_anchor=(0.5, 1.0), columnspacing=1.0, handlelength=2.0)
 
 fig.canvas.draw()                                    ## inset tick labels exist now: white halo over the curves
 for axins in insets:

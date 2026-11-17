@@ -1,10 +1,10 @@
 import bilby
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.colors import to_rgba
+from matplotlib.colors import LinearSegmentedColormap, to_rgb, to_rgba
 from matplotlib.patches import Patch
 from matplotlib.ticker import MaxNLocator
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import gaussian_filter, zoom
 from scipy.stats import gaussian_kde
 
 #### settings ####
@@ -33,18 +33,23 @@ FIG_WIDTH = 3.375
 
 #### plot style ####
 NETWORKS = ["LVK", "ET-CE"]  # drawing order: ET-CE on top
-## same colours and 1, 2, 3 sigma shading as the posteriors in the mass-Lambda figure
+## same colours as the posteriors in the mass-Lambda figure
 COLORS = {("ET-CE", "low"): "#56B4E9", ("ET-CE", "high"): "#0072B2",
           ("LVK", "low"): "#CC79A7", ("LVK", "high"): "#D55E00"}
-BAND_ALPHAS = [0.35, 0.55, 0.75]  # 3, 2, 1 sigma
-LEGEND_ALPHA = 0.6                # legend patches, as in the mass-Lambda figure
+## 2-D posteriors: smooth density shading inside the 3 sigma region, with solid outlines at 1 and 3 sigma, as in
+## the mass-Lambda figure (dashed is kept for the independent analysis in the EOS posterior figure)
+DENSITY_ALPHA = 0.6               # opacity at the peak of the density
+OUTLINE_DARKEN = 0.7              # every line (2-D outlines, 1-D curves) in a darker shade of the colour, as in the
+                                  # mass-Lambda figure; the shading and fills keep the colour itself
+OUTLINE_LW = 0.4                  # outline width (printed points)
+LEGEND_ALPHA = 0.35               # legend patches, as in the mass-Lambda figure
 FILL_1D, LW_1D = 0.35, 1.0        # 1-D marginals: fill alpha, line width (printed points)
 ZORDER = {"LVK": 2, "ET-CE": 3}
 
 USE_TEX = True
 BINS, SMOOTH = 40, 1.0
 C_TRUTH = "0.35"
-LABEL_SIZE, TICK_SIZE, TEXT_SIZE, LEGEND_SIZE = 9 * SCALE, 6.5 * SCALE, 6.5 * SCALE, 7.5 * SCALE   # printed points x SCALE
+LABEL_SIZE, TICK_SIZE, TEXT_SIZE, LEGEND_SIZE = 9.5 * SCALE, 6.5 * SCALE, 6.5 * SCALE, 7.5 * SCALE   # printed points x SCALE
 TEXT_LINE = 1.75 * TEXT_SIZE      # spacing of the median labels above each 1-D panel, in points
 TEXT_ORDER = ["ET-CE", "LVK"]     # top to bottom
 SHOW_SYMBOL = False               # False: only "median^{+err}_{-err}" above each 1-D panel (the symbol is on the x-axis
@@ -102,8 +107,24 @@ def median_errors(x, symbol):
     value = rf"{med}^{{+{up}}}_{{-{dn}}}"
     return rf"${symbol} = {value}$" if SHOW_SYMBOL else rf"${value}$"
 
+def darker(color):
+    """The colour at OUTLINE_DARKEN of its brightness: outlines stay visible over their own shading."""
+    r, g, b = (OUTLINE_DARKEN * c for c in to_rgb(color))
+    return (r, g, b)
+
+
+def shade(ax, xc, yc, H, level, color, zorder, up=5):
+    """Density shading inside the region H >= level, from transparent to the colour at the peak. The smoothed
+    histogram is first upsampled (bilinear), so its bins do not show as a grid."""
+    Hs = np.asarray(zoom(H, up, order=1), dtype=float)    ## bilinear: stays >= 0
+    xs, ys = np.linspace(xc[0], xc[-1], Hs.shape[0]), np.linspace(yc[0], yc[-1], Hs.shape[1])
+    cmap = LinearSegmentedColormap.from_list("", [to_rgba(color, 0.0), to_rgba(color, DENSITY_ALPHA)])
+    ax.pcolormesh(xs, ys, np.where(Hs >= level, Hs, 0.0).T, cmap=cmap, vmin=0, vmax=Hs.max(),
+                  shading="gouraud", rasterized=True, zorder=zorder)
+
+
 def contour2d(ax, x, y, color, zorder, bx=(-np.inf, np.inf), by=(-np.inf, np.inf)):
-    """Filled 1, 2, 3 sigma regions, shaded like the posteriors of the mass-Lambda figure. The histogram
+    """Density shading inside the 3 sigma region, outlined at 1 and 3 sigma, like the mass-Lambda figure. The histogram
     covers this posterior's own range (clipped at the prior bounds), so a narrow posterior is resolved
     even on wide axes and the smoothing reflects at the bounds instead of leaking past them."""
     rng = []
@@ -118,8 +139,9 @@ def contour2d(ax, x, y, color, zorder, bx=(-np.inf, np.inf), by=(-np.inf, np.inf
     for i in range(1, len(V)):                     # contour levels must increase strictly
         V[i] = max(V[i], V[i - 1] * (1 + 1e-6) + 1e-300)
     xc, yc = 0.5 * (xe[1:] + xe[:-1]), 0.5 * (ye[1:] + ye[:-1])
-    ax.contourf(xc, yc, H.T, levels=np.append(V, max(H.max(), V[-1]) * (1 + 1e-4)),
-                colors=[to_rgba(color, a) for a in BAND_ALPHAS], zorder=zorder)
+    shade(ax, xc, yc, H, V[0], color, zorder)                # V runs 3, 2, 1 sigma
+    ax.contour(xc, yc, H.T, levels=[V[0], V[2]], colors=[darker(color)], linewidths=OUTLINE_LW * SCALE,
+               zorder=zorder)
 
 def set_ticks(axis, lim, nbins=3, edge=0.07):
     """At most nbins 'nice' major ticks, dropping any within `edge` (fraction of the range) of either end,
@@ -180,7 +202,7 @@ for event in ("low", "high"):
                     grid = np.linspace(ranges[i][0], ranges[i][1], 2000)   # fine grid: resolves the narrow ET-CE peak
                     y = smooth_density(x[:, i], grid, bounds[i])
                     ax.fill_between(grid, y / y.max(), color=c, alpha=FILL_1D, lw=0, zorder=z)
-                    ax.plot(grid, y / y.max(), color=c, lw=LW_1D * SCALE, zorder=z)
+                    ax.plot(grid, y / y.max(), color=darker(c), lw=LW_1D * SCALE, zorder=z)
                     row = len(TEXT_ORDER) - 1 - TEXT_ORDER.index(net)       # ET-CE on the top line
                     ax.annotate(median_errors(x[:, i], ev_symbols[i]), xy=(0.5, 1.0), xycoords="axes fraction",
                                 xytext=(0, 2 * SCALE + TEXT_LINE * row), textcoords="offset points",
@@ -211,7 +233,8 @@ for event in ("low", "high"):
     fig.align_ylabels(axes[:, 0])
     fig.align_xlabels(axes[-1, :])
 
-    handles = [Patch(facecolor=COLORS[(net, event)], edgecolor="none", alpha=LEGEND_ALPHA, label=net)
+    handles = [Patch(facecolor=to_rgba(COLORS[(net, event)], LEGEND_ALPHA), edgecolor=darker(COLORS[(net, event)]),
+                     lw=OUTLINE_LW * SCALE, label=net)
                for net in reversed(NETWORKS)]          # ET-CE listed first
     axes[0, ndim - 1].legend(handles=handles, loc="upper right", fontsize=LEGEND_SIZE, handlelength=1.6)
     fig.savefig(OUT_PLOT.format(event), bbox_inches="tight", pad_inches=0.05 * SCALE, transparent=True, dpi=300)

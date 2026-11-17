@@ -3,6 +3,8 @@ import re
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.layout_engine import ConstrainedLayoutEngine
+from matplotlib.lines import Line2D
 
 c_CGS = 299792458e2
 
@@ -103,7 +105,9 @@ PLOT_FILE = "../plots/lambda-fit.pdf"
 
 fig, (ax, ax_res) = plt.subplots(2, 1, sharex=True, figsize=(3.375 * SCALE, 2.9 * SCALE),
                                  gridspec_kw={"height_ratios": [3, 1.2]}, layout="constrained")
-fig.get_layout_engine().set(hspace=0.02, h_pad=0.02)
+layout = fig.get_layout_engine()
+if isinstance(layout, ConstrainedLayoutEngine):        ## checks the type, so Pyright knows set() takes these
+    layout.set(hspace=0.02, h_pad=0.02)
 axins = ax.inset_axes([0.53, 0.50, 0.44, 0.46])
 DOT_LW = 1.2 * SCALE
 
@@ -128,7 +132,7 @@ for axis in (ax, axins):
 axins.set_xlim(-0.8, -0.3)
 axins.set_ylim(0.6, 2.2)
 axins.set_xticks([-0.7, -0.5])
-axins.tick_params(labelsize=6.5 * SCALE)
+axins.tick_params(labelsize=5.0 * SCALE)    ## as the other insets
 
 ax_res.axhline(0, color="0.5", lw=0.5 * SCALE, zorder=0)
 ax_res.set_xlim(*XBAR_RANGE)
@@ -138,9 +142,9 @@ ax.set_ylabel(r"$\log_{10}\Lambda$")
 ax_res.set_ylabel(r"$\Delta\Lambda/\Lambda\ (\%)$")
 fig.align_ylabels([ax, ax_res])
 
-a_handles = [plt.Line2D([], [], color=A_COLOR[round(a, 2)], label=a_label(a)) for a in A_PLOT]
-style_handles = [plt.Line2D([], [], ls="--", color="k", label="SR fit"),
-                 plt.Line2D([], [], ls=":", lw=DOT_LW, color="k", label="Newtonian")]
+a_handles = [Line2D([], [], color=A_COLOR[round(a, 2)], label=a_label(a)) for a in A_PLOT]
+style_handles = [Line2D([], [], ls="--", color="k", label="SR fit"),
+                 Line2D([], [], ls=":", lw=DOT_LW, color="k", label="Newtonian")]
 ax.add_artist(ax.legend(handles=a_handles, loc="lower left"))
 ax.legend(handles=style_handles, loc="lower left", bbox_to_anchor=(0.27, 0.0))
 

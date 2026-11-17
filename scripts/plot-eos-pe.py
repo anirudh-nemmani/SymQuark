@@ -3,10 +3,10 @@ import h5py
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib import patheffects
-from matplotlib.colors import to_rgba
+from matplotlib.colors import LinearSegmentedColormap, to_rgb, to_rgba
 from matplotlib.patches import Patch, Rectangle
 from matplotlib.ticker import MaxNLocator
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import gaussian_filter, zoom
 from scipy.stats import gaussian_kde
 
 ## settings
@@ -14,12 +14,6 @@ NETWORKS = ["LVK", "ET-CE"]
 A_MIN, A_MAX = 0.10, 0.60
 RHO_UNIT = 1e14
 
-## "zoom": True adds an inset to the high-mass panel with the joint posteriors enlarged (for SLy4 they are tiny).
-## "low_own_range": True gives the low-mass 2-D panel its own rho_s axis, fitted to the low-mass posteriors, instead
-## of the shared one (for SLy4 the shared axis is stretched by the independent high-mass posteriors). That panel
-## shares its rho_s axis with no other panel, so the rest of the figure is unchanged.
-## one figure per injection, all made in one run: the quark star (a = 0.33, rho_s = 4e14 g/cm^3), and
-## SLy4, a hadronic EOS outside the model, which has no injected (a, rho_s) and so no injection lines
 INJECTIONS = {
     "quark": {"in_file": "../results/eos-posterior.hdf5", "out_plot": "../plots/eos-posterior.pdf",
               "a": 0.33, "rhos": 4e14, "zoom": False, "low_own_range": True},
@@ -30,31 +24,38 @@ INJECTIONS = {
 ##  style
 SCALE = 3
 FIG_WIDTH = 3.375
-## same colours and 1, 2, 3 sigma shading as the posteriors in the mass-Lambda figure
+## same colours as the posteriors in the mass-Lambda figure
 COLORS = {("ET-CE", "low"): "#56B4E9", ("ET-CE", "high"): "#0072B2",
           ("LVK", "low"): "#CC79A7", ("LVK", "high"): "#D55E00"}
-BAND_ALPHAS = [0.35, 0.55, 0.75]  ## 3, 2, 1 sigma
+## shaded posteriors: smooth density shading inside the 3 sigma region, outlined at 1 and 3 sigma, as in the
+## mass-Lambda figure
+DENSITY_ALPHA = 0.6               ## opacity at the peak of the density
+OUTLINE_DARKEN = 0.7              ## every line (2-D outlines, dashed lines, 1-D curves) in a darker shade of the colour,
+                                  ## as in the mass-Lambda figure; the shading and fills keep the colour itself
 ## the independent high-mass posterior: dashed lines at these sigma levels, from a histogram smoothed more than
 ## the shaded ones; they fade outwards, and their dashes get sparser outwards (dash, gap, in line widths)
-INDEP_SIGMAS = (1, 2, 3)
-INDEP_ALPHAS = {1: 1.0, 2: 0.5, 3: 0.25}         ## mild: a strongly faded dark blue looks like the low-mass blue
+INDEP_SIGMAS = (1, 3)
+INDEP_ALPHAS = {1: 1.0, 2: 0.5, 3: 0.4}         ## mild: a strongly faded dark blue looks like the low-mass blue
 INDEP_DASHES = {1: (0, (2.0, 1.5)), 2: (0, (4.0, 2.5)), 3: (0, (6.0, 4.5))}
 INDEP_SMOOTH = 2.0                ## Gaussian smoothing of the histogram, in bins (shaded posteriors: SMOOTH)
-LEGEND_ALPHA = 0.6                ## legend patches, as in the mass-Lambda figure
+LEGEND_ALPHA = 0.35               ## legend patches, as in the mass-Lambda figure and the PE corners
 LW_1D = 1.0                       ## 1-D marginals: line width (points), as in the corner plots
 ZORDER = {"LVK": 2, "ET-CE": 3}
 ## The high-mass event is shown twice, in the same colour: shaded, with the low-mass posterior of
-## (a, rho_s) as its prior ("high"); and as dashed 1, 2, 3 sigma lines, with flat priors ("high-independent").
-CASES = ["low", "high-independent", "high"]        ## the dashed lines are drawn above the shading (CASE_1D "dz")
+## (a, rho_s) as its prior ("high"); and as dashed 1, 3 sigma lines, with flat priors ("high-independent").
+## Stacking, top to bottom: high joint, high independent, low; ET-CE above LVK within each (ZORDER + CASE_1D "dz")
+CASES = ["low", "high-independent", "high"]
 CASE_COLOR = {"low": "low", "high": "high", "high-independent": "high"}    ## which colour of COLORS a case uses
 DASH = (0, (4.0, 2.5))                             ## dash and gap of every independent-case line, in line widths
 ## per case: 2-D drawn shaded ("fill") or dashed; 1-D line width (x LW_1D), line alpha, line style, fill alpha
 ## under the 1-D curve (0.35 as in the corner plots; lighter for the broad low-mass curves, which would
 ## otherwise cover most of the a panel), and drawing order
 CASE_1D = {"low": {"fill": True, "lw": 1.0, "alpha": 1.0, "ls": "-", "fill_1d": 0.12, "dz": 0},
-           "high-independent": {"fill": False, "lw": 0.5, "alpha": 0.9, "ls": DASH, "fill_1d": 0.0, "dz": 4},
-           "high": {"fill": True, "lw": 1.0, "alpha": 1.0, "ls": "-", "fill_1d": 0.35, "dz": 2}}
+           "high-independent": {"fill": False, "lw": 0.5, "alpha": 0.9, "ls": DASH, "fill_1d": 0.0, "dz": 2},
+           "high": {"fill": True, "lw": 1.0, "alpha": 1.0, "ls": "-", "fill_1d": 0.35, "dz": 4}}
 OUTLINE_LW = 0.5                                   ## line width of the dashed outlines (printed points)
+DENSITY_LW = 0.4                                   ## 1, 3 sigma outlines of the shaded posteriors, as in the
+                                                   ## mass-Lambda figure and the PE corners
 ## median and 68% interval of the high-mass posterior, in a small table in each 1-D panel: one row per network
 ## (in its colour), joint and independent side by side. If the quark-star model fits both events, the two
 ## agree within their intervals; if not (SLy4), the joint value sits far out in the independent posterior.
@@ -78,7 +79,7 @@ BINS, SMOOTH = 40, 1.0
 INDEP_PAD, INDEP_BINS = 0.3, 50   ## independent posteriors: wider histogram range (fraction of the 99.8% range on each
                                   ## side, 0.1 for the shaded ones) and more bins, so the smoothed 3 sigma lines
                                   ## close inside it instead of being cut at its edge
-LABEL_SIZE, TICK_SIZE, TEXT_SIZE, LEGEND_SIZE = 9 * SCALE, 6.5 * SCALE, 6.0 * SCALE, 6.5 * SCALE
+LABEL_SIZE, TICK_SIZE, TEXT_SIZE, LEGEND_SIZE = 9.5 * SCALE, 6.5 * SCALE, 6.0 * SCALE, 7.5 * SCALE
 TEXT_LINE = 1.8 * TEXT_SIZE       ## row spacing of the median tables, in points
 C_TRUTH = "0.35"                  ## injection lines as in the corner plots
 LEVELS = 1.0 - np.exp(-0.5 * np.array([1.0, 2.0, 3.0])**2)   ## 1, 2, 3 sigma in 2-D
@@ -172,8 +173,25 @@ def median_table(ax, runs, col, corner):
                         path_effects=HALO)
 
 
+def darker(color):
+    """The colour at OUTLINE_DARKEN of its brightness: outlines stay visible over their own shading."""
+    r, g, b = (OUTLINE_DARKEN * c for c in to_rgb(color))
+    return (r, g, b)
+
+
+def shade(ax, xc, yc, H, level, color, zorder, up=5):
+    """Density shading inside the region H >= level, from transparent to the colour at the peak. The smoothed
+    histogram is first upsampled (bilinear), so its bins do not show as a grid."""
+    Hs = np.asarray(zoom(H, up, order=1), dtype=float)    ## bilinear: stays >= 0
+    xs, ys = np.linspace(xc[0], xc[-1], Hs.shape[0]), np.linspace(yc[0], yc[-1], Hs.shape[1])
+    cmap = LinearSegmentedColormap.from_list("", [to_rgba(color, 0.0), to_rgba(color, DENSITY_ALPHA)])
+    ax.pcolormesh(xs, ys, np.where(Hs >= level, Hs, 0.0).T, cmap=cmap, vmin=0, vmax=Hs.max(),
+                  shading="gouraud", rasterized=True, zorder=zorder)
+
+
 def contour2d(ax, x, y, w, color, zorder, filled=True, y_bounds=(A_MIN, A_MAX)):
-    """Shaded 1, 2, 3 sigma regions, like the posteriors of the mass-Lambda figure; with filled=False, dashed
+    """Density shading inside the 3 sigma region, outlined at 1 and 3 sigma, like the mass-Lambda figure; with
+    filled=False, dashed
     lines at INDEP_SIGMAS instead, fading outwards, from a more smoothed histogram. The histogram
     covers this posterior's own range (clipped at the prior bounds of a), not the axis range, so its bins
     and smoothing, and hence its contours, do not change when other posteriors widen the axes."""
@@ -190,13 +208,14 @@ def contour2d(ax, x, y, w, color, zorder, filled=True, y_bounds=(A_MIN, A_MAX)):
     for i in range(1, len(V)):                     ## contour levels must increase strictly
         V[i] = max(V[i], V[i - 1] * (1 + 1e-6) + 1e-300)
     xc, yc = 0.5 * (xe[1:] + xe[:-1]), 0.5 * (ye[1:] + ye[:-1])
-    if filled:
-        ax.contourf(xc, yc, H.T, levels=np.append(V, max(H.max(), V[-1]) * (1 + 1e-4)),
-                    colors=[to_rgba(color, a) for a in BAND_ALPHAS], zorder=zorder)
+    if filled:                                     ## V runs 3, 2, 1 sigma
+        shade(ax, xc, yc, H, V[0], color, zorder)
+        ax.contour(xc, yc, H.T, levels=[V[0], V[2]], colors=[darker(color)], linewidths=DENSITY_LW * SCALE,
+                   zorder=zorder)
     else:                                          ## V runs 3, 2, 1 sigma
         sigmas = sorted(INDEP_SIGMAS, reverse=True)
         ax.contour(xc, yc, H.T, levels=[V[3 - k] for k in sigmas],
-                   colors=[to_rgba(color, INDEP_ALPHAS[k]) for k in sigmas],
+                   colors=[to_rgba(darker(color), INDEP_ALPHAS[k]) for k in sigmas],
                    linewidths=OUTLINE_LW * SCALE, linestyles=[INDEP_DASHES[k] for k in sigmas], zorder=zorder)
 
 ## data
@@ -234,8 +253,8 @@ def make_figure(inj):
     ax_a, ax_up = axes[0]     ## a marginal (rotated),   high-mass 2-D (no axis labels: shared)
     ax_dn, ax_r = axes[1]     ## low-mass 2-D,           rho_s marginal
 
-    ## 2-D posteriors, LVK first and ET-CE on top; in the high-mass panel the independent posteriors
-    ## (outlines) are drawn first and the joint ones (filled) on top
+    ## 2-D posteriors, stacked as set by ZORDER and CASE_1D "dz": in the high-mass panel the joint posteriors
+    ## (shaded) lie above the independent ones (dashed), ET-CE above LVK
     for case in CASES:
         ax = ax_dn if case == "low" else ax_up
         for net in NETWORKS:
@@ -300,7 +319,8 @@ def make_figure(inj):
             else:
                 ya, yr = ya / top_a, yr / top_r
             z = ZORDER[net] + ev["dz"]                ## high-mass curves above the low-mass ones
-            kw = {"color": c, "alpha": ev["alpha"], "lw": LW_1D * ev["lw"] * SCALE, "ls": ev["ls"], "zorder": z}
+            kw = {"color": darker(c), "alpha": ev["alpha"], "lw": LW_1D * ev["lw"] * SCALE, "ls": ev["ls"],
+                  "zorder": z}
             if ev["fill_1d"] > 0:
                 ax_a.fill_betweenx(grid_a, ya, color=c, alpha=ev["fill_1d"], lw=0, zorder=z)
                 ax_r.fill_between(grid_r, yr, color=c, alpha=ev["fill_1d"], lw=0, zorder=z)
@@ -318,7 +338,7 @@ def make_figure(inj):
     ax_r.set_ylim(0, 2.0)          ## curves peak at 1: the top half is free for the table
 
     ## injected values
-    truth = {"color": C_TRUTH, "ls": "--", "lw": 0.6 * SCALE, "zorder": 6}
+    truth = {"color": C_TRUTH, "ls": "--", "lw": 0.6 * SCALE, "zorder": 7.5}   ## above every posterior (zorder 2-7)
     if a_inj is not None:
         for ax in (ax_a, ax_up, ax_dn):
             ax.axhline(a_inj, **truth)
@@ -353,7 +373,8 @@ def make_figure(inj):
     handles = []
     for event, title in (("low", "low mass:"), ("high", "high mass:")):
         handles.append(Patch(visible=False, label=title))
-        handles += [Patch(facecolor=COLORS[(net, event)], edgecolor="none", alpha=LEGEND_ALPHA, label=net)
+        handles += [Patch(facecolor=to_rgba(COLORS[(net, event)], LEGEND_ALPHA),
+                          edgecolor=darker(COLORS[(net, event)]), lw=DENSITY_LW * SCALE, label=net)
                     for net in reversed(NETWORKS)]   ## ET-CE first
     fig.legend(handles=handles, ncol=len(handles), loc="lower center", bbox_to_anchor=(0.5, 0.89), **LEGEND_KW)
 

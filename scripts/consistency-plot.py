@@ -90,10 +90,10 @@ plt.rcParams.update({
     "lines.dashed_pattern": [3.0, 2.5],
 })
 COLORS = {"ET-CE": "#0072B2", "LVK": "#D55E00"}
-LS = {"ET-CE": "-", "LVK": (0, (4.0, 2.5))}
 LW = plt.rcParams["lines.linewidth"]              ## predicted medians
 LW_MEAS = 0.6 * SCALE                             ## measured medians
 LW_EDGE = 0.5 * SCALE                             ## LVK band edges
+## every line is solid (dashed means "independent" in the EOS posterior figure); ET-CE is drawn above LVK
 BAND_TINT, STRIP_TINT = 0.40, 0.20                ## ET-CE band and measured strips: opaque tints
 LVK_BAND_ALPHA = 0.22
 C_TRUTH = "0.35"
@@ -183,14 +183,14 @@ def draw(ax, events, nets=NETWORKS, scale=1.0):
         e, c = events[net], COLORS[net]
         lo, hi = np.minimum(e["pred"][:, 0], e["pred"][:, 2]), np.maximum(e["pred"][:, 0], e["pred"][:, 2])
         ax.axhspan(e["meas"][0], e["meas"][2], facecolor=tint(c, STRIP_TINT), lw=0, zorder=1 + 0.1 * k)
-        ax.axhline(e["meas"][1], color=c, ls=LS[net], lw=scale * LW_MEAS, zorder=3.5 + 0.1 * k)
+        ax.axhline(e["meas"][1], color=c, lw=scale * LW_MEAS, zorder=3.5 + 0.1 * k)
         if net == "ET-CE":
             ax.fill_between(e["a"], lo, hi, facecolor=tint(c, BAND_TINT), lw=0, zorder=3)
-        else:                                     ## light fill under the strips, dashed edges on top
+        else:                                     ## light fill under the strips, thin edges on top
             ax.fill_between(e["a"], lo, hi, facecolor=c, alpha=LVK_BAND_ALPHA, lw=0, zorder=0.9)
             for col in (0, 2):
-                ax.plot(e["a"], e["pred"][:, col], color=c, ls=LS[net], lw=scale * LW_EDGE, zorder=4)
-        ax.plot(e["a"], e["pred"][:, 1], color=c, ls=LS[net], lw=scale * LW, zorder=5 + 0.1 * k)
+                ax.plot(e["a"], e["pred"][:, col], color=c, lw=scale * LW_EDGE, zorder=4)
+        ax.plot(e["a"], e["pred"][:, 1], color=c, lw=scale * LW, zorder=5 + 0.1 * k)
 
 def label_curves(ax, events):
     """'predicted' above the bands (below them if that would reach the title), 'measured' below the strips
@@ -311,10 +311,10 @@ axes[-1].set_xlabel(r"$a$")
 axes[-1].set_xlim(A_GRID[0], A_GRID[-1])
 
 handles = [(Patch(facecolor=tint(COLORS["ET-CE"], BAND_TINT), edgecolor="none"),
-            Line2D([], [], color=COLORS["ET-CE"], ls=LS["ET-CE"])),
+            Line2D([], [], color=COLORS["ET-CE"])),
            (Patch(facecolor=COLORS["LVK"], alpha=LVK_BAND_ALPHA, edgecolor="none"),
-            Patch(facecolor="none", edgecolor=COLORS["LVK"], ls=LS["LVK"], lw=LW_EDGE),
-            Line2D([], [], color=COLORS["LVK"], ls=LS["LVK"]))]
+            Patch(facecolor="none", edgecolor=COLORS["LVK"], lw=LW_EDGE),
+            Line2D([], [], color=COLORS["LVK"]))]
 fig.legend(handles=handles, labels=["ET-CE", "LVK"], ncol=2, loc="outside upper center", columnspacing=2.0)
 
 fig.canvas.draw()
