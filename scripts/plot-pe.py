@@ -8,14 +8,14 @@ from scipy.ndimage import gaussian_filter, zoom
 from scipy.stats import gaussian_kde
 
 #### settings ####
-PE_DIR = "../data/gw-results/sly4/"
+PE_DIR = "../data/gw-results/quark/"
 PE_FILES = {
     "ET-CE": {"low": PE_DIR + "low-mass-analysis-ETCE-result.hdf5",
               "high": PE_DIR + "high-mass-analysis-ETCE-result.hdf5"},
     "LVK": {"low": PE_DIR + "low-mass-analysis-A1H1K1L1V1-result.hdf5",
             "high": PE_DIR + "high-mass-analysis-A1H1K1L1V1-result.hdf5"},
 }
-OUT_PLOT = "../plots/pe-sly4-{}-mass.pdf"   # {} = low / high
+OUT_PLOT = "../plots/pe-quark-{}-mass.pdf"   # {} = low / high
 
 MC_UNIT = 1e-6            # chirp-mass offset in units of 1e-6 Msun
 
@@ -34,7 +34,8 @@ FIG_WIDTH = 3.375
 #### plot style ####
 NETWORKS = ["LVK", "ET-CE"]  # drawing order: ET-CE on top
 ## same colours as the posteriors in the mass-Lambda figure
-COLORS = {("ET-CE", "low"): "#56B4E9", ("ET-CE", "high"): "#0072B2",
+## low-mass ET-CE is cyan, not light blue: a light blue was mistaken for the faded high-mass ET-CE blue
+COLORS = {("ET-CE", "low"): "#17BECF", ("ET-CE", "high"): "#0072B2",
           ("LVK", "low"): "#CC79A7", ("LVK", "high"): "#D55E00"}
 ## 2-D posteriors: smooth density shading inside the 3 sigma region, with solid outlines at 1 and 3 sigma, as in
 ## the mass-Lambda figure (dashed is kept for the independent analysis in the EOS posterior figure)

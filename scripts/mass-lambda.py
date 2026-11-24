@@ -117,8 +117,9 @@ GW170817_FILE = "../data/gw-results/GW170817-GWTC-1.hdf5"
 PE_DIR = "../data/gw-results/quark/"
 
 ## outlines solid for both networks: dashed is kept for the independent analysis in the EOS posterior figure
+## low-mass ET-CE is cyan, not light blue: a light blue was mistaken for the faded high-mass ET-CE blue
 PE_RUNS = [
-    ("ET-CE, low mass", PE_DIR + "low-mass-analysis-ETCE-result.hdf5", "#56B4E9"),
+    ("ET-CE, low mass", PE_DIR + "low-mass-analysis-ETCE-result.hdf5", "#17BECF"),
     ("ET-CE, high mass", PE_DIR + "high-mass-analysis-ETCE-result.hdf5", "#0072B2"),
     ("LVK, low mass", PE_DIR + "low-mass-analysis-A1H1K1L1V1-result.hdf5", "#CC79A7"),
     ("LVK, high mass", PE_DIR + "high-mass-analysis-A1H1K1L1V1-result.hdf5", "#D55E00"),

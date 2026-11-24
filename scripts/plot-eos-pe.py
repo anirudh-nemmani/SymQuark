@@ -15,7 +15,7 @@ A_MIN, A_MAX = 0.10, 0.60
 RHO_UNIT = 1e14
 
 INJECTIONS = {
-    "quark": {"in_file": "../results/eos-posterior.hdf5", "out_plot": "../plots/eos-posterior.pdf",
+    "quark": {"in_file": "../results/eos-posterior-quark.hdf5", "out_plot": "../plots/eos-posterior-quark.pdf",
               "a": 0.33, "rhos": 4e14, "zoom": False, "low_own_range": True},
     "sly4": {"in_file": "../results/eos-posterior-sly4.hdf5", "out_plot": "../plots/eos-posterior-sly4.pdf",
              "a": None, "rhos": None, "zoom": True, "low_own_range": True},
@@ -25,7 +25,8 @@ INJECTIONS = {
 SCALE = 3
 FIG_WIDTH = 3.375
 ## same colours as the posteriors in the mass-Lambda figure
-COLORS = {("ET-CE", "low"): "#56B4E9", ("ET-CE", "high"): "#0072B2",
+## low-mass ET-CE is cyan, not light blue: a light blue was mistaken for the faded high-mass ET-CE blue
+COLORS = {("ET-CE", "low"): "#17BECF", ("ET-CE", "high"): "#0072B2",
           ("LVK", "low"): "#CC79A7", ("LVK", "high"): "#D55E00"}
 ## shaded posteriors: smooth density shading inside the 3 sigma region, outlined at 1 and 3 sigma, as in the
 ## mass-Lambda figure
