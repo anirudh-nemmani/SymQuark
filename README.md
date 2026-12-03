@@ -2,7 +2,7 @@
 
 This repository contains the data files, scripts, and results of the paper titles "Gravitational-wave reconstruction of quark-matter equation of state".
 
-Arxiv:
+Arxiv: http://arxiv.org/abs/2612.04193
 
 DOI:
 
